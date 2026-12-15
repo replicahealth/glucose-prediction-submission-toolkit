@@ -10,8 +10,9 @@ data/
 ├── live_leaderboard/     # scored locally — targets shipped
 │   ├── template.parquet
 │   └── targets.parquet
-└── annual_competition/   # targets secret — format validation only
-    └── template.parquet
+└── annual_competition/   # 2026 competition over — targets now shipped, scored locally
+    ├── template.parquet
+    └── targets.parquet
 ```
 
 ## Files at a glance
@@ -20,12 +21,14 @@ data/
 |---|---|---|---|---|
 | `live_leaderboard/template.parquet` | Apache Parquet | 2,648,987 | ~19 MB | Live-leaderboard submission scaffold — defines exact row order and required columns |
 | `live_leaderboard/targets.parquet` | Apache Parquet | 2,648,987 | ~33 MB | Live-leaderboard ground truth — used by `run.py --competition live` to score submissions |
-| `annual_competition/template.parquet` | Apache Parquet | — | ~25 KB | Annual-competition submission scaffold — **no targets file; targets are secret** |
+| `annual_competition/template.parquet` | Apache Parquet | 2,228 | ~25 KB | Annual-competition submission scaffold — defines exact row order and required columns |
+| `annual_competition/targets.parquet` | Apache Parquet | 2,228 | ~41 KB | 2026 annual-competition ground truth — used by `run.py --competition annual` to score submissions (carries `included_in_eval`) |
 
-Within the live leaderboard, `template.parquet` and `targets.parquet` are row-for-row aligned on
+Within each competition, `template.parquet` and `targets.parquet` are row-for-row aligned on
 `(id, source_file, date)`, which is what lets `run.py` evaluate submissions with a direct
-element-wise comparison. The annual competition ships only a template — its targets are withheld
-server-side, so `run.py --competition annual` validates format only and does not score locally.
+element-wise comparison. The 2026 annual competition is over, so its targets are no longer secret
+and now ship alongside the template; `run.py --competition annual` scores locally against them,
+dropping the `included_in_eval = False` rows first so the numbers match the official leaderboard.
 
 The two templates share the same column schema; only the row set differs. The schemas below
 apply to both formats.
@@ -49,10 +52,10 @@ submission rules.
 
 ## `targets.parquet`
 
-The held-out ground truth for the **live leaderboard** (`live_leaderboard/targets.parquet`).
-**Do not modify.** `run.py --competition live` reads this file to score submissions against
-measured CGM values. There is no `targets.parquet` for the annual competition — its targets are
-kept secret and scoring runs server-side.
+The held-out ground truth, present for both the **live leaderboard**
+(`live_leaderboard/targets.parquet`) and the **2026 annual competition**
+(`annual_competition/targets.parquet`). **Do not modify.** `run.py` reads the file for the chosen
+competition to score submissions against measured CGM values.
 
 | Column | Type | Description |
 |---|---|---|
@@ -63,6 +66,7 @@ kept secret and scoring runs server-side.
 | `target_60` | float64 | Measured CGM glucose 60 minutes after `date` |
 | `target_90` | float64 | Measured CGM glucose 90 minutes after `date` |
 | `target_120` | float64 | Measured CGM glucose 120 minutes after `date` |
+| `included_in_eval` | bool | **Annual competition only.** `False` for rows excluded from official scoring; `run.py` drops these before computing metrics. Predict for every row regardless — the exclusion is applied at scoring time. |
 
 ## How the live-leaderboard test set was built
 
@@ -116,4 +120,4 @@ The final test set covers **279 unique `(source_file, id)` pairs** across **9 so
 ## See also
 
 - Top-level [`README.md`](../README.md) — installation, submission format, competition formats, and `run.py` usage
-- `run.py` — validates submissions against the chosen competition's `template.parquet`; for the live leaderboard (`--competition live`) it also scores against `live_leaderboard/targets.parquet`
+- `run.py` — validates submissions against the chosen competition's `template.parquet` and scores them against that competition's `targets.parquet` (`live_leaderboard/` or `annual_competition/`)

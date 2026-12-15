@@ -61,11 +61,11 @@ MetaboNet runs two competition formats, each with its own data folder under `dat
 | Format | `--competition` value | Template | Targets | `run.py` behavior |
 |---|---|---|---|---|
 | **Live leaderboard** | `live` | `data/live_leaderboard/template.parquet` | `data/live_leaderboard/targets.parquet` (shipped) | Validates format **and** scores locally (RMSE, MARD, DTS) |
-| **Annual competition** | `annual` | `data/annual_competition/template.parquet` | Secret — held server-side | Validates format **only** (no local scoring) |
+| **Annual competition (2026)** | `annual` | `data/annual_competition/template.parquet` | `data/annual_competition/targets.parquet` (shipped) | Validates format **and** scores locally (RMSE, MARD, DTS) |
 
 `run.py` **requires** the `--competition` flag so you always know which format you're
-targeting. The submission format (columns and rules) is identical for both; only the template
-you validate against — and whether scoring runs locally — differ.
+targeting. The submission format (columns and rules) is identical for both; only the test set
+you're scored against differs.
 
 **What-if (conditional) models are welcome.** For both the live leaderboard and the annual
 competition, models that condition on known future inputs (e.g. planned insulin doses or
@@ -150,16 +150,20 @@ https://metabonetglucose-leaderboard.hf.space/
 
 ## Annual Competition
 
-The **annual competition** uses a separate, smaller test set whose ground-truth targets are
-**secret** — they are held server-side so the competition stays a true held-out evaluation.
-Because the targets aren't shipped with the repo, `run.py` can only **validate the format** of
-your submission against `data/annual_competition/template.parquet`; it does **not** score
-locally. Scoring happens server-side after you submit.
+The **2026 annual competition** used a separate, smaller held-out test set. The competition is
+now over, so its ground-truth targets are **no longer secret**: they ship with this repo as
+`data/annual_competition/targets.parquet`, and `run.py --competition annual` now **scores your
+predictions locally** (RMSE, MARD, DTS) against them — the same metrics the leaderboard reported.
 
 The submission format is identical to the live leaderboard (same `pred_30`/`pred_60`/`pred_90`/
 `pred_120` columns and the same rules: at least one horizon fully populated, skipped horizons
-left entirely empty). The only differences are the template you validate against and that no
-metrics are printed.
+left entirely empty). The only difference is the test set you're scored against.
+
+> **Note on `included_in_eval`.** The targets file carries an `included_in_eval` column. A subset
+> of rows (per-subject exclusions provided for the official evaluation) were not scored on the
+> leaderboard, and `run.py` drops them before computing metrics so your local numbers match the
+> official results. You still submit predictions for **every** template row; the exclusion is
+> applied during scoring only.
 
 1. **Download the annual competition test set** from the
    [MetaboNet Glucose Prediction Challenge page](https://metabo-net.org/glucose-prediction-challenge)
@@ -170,23 +174,25 @@ metrics are printed.
 2. **Generate and format predictions** exactly as for the live leaderboard, but match the rows
    and columns of `data/annual_competition/template.parquet`.
 
-3. **Validate the format** (no horizon needed — nothing is scored locally):
+3. **Validate and evaluate**:
    ```bash
-   python run.py your_predictions.parquet --competition annual
+   python run.py your_predictions.parquet --competition annual                 # Default: 60-minute horizon
+   python run.py your_predictions.parquet --competition annual --horizon 30     # Evaluate 30-minute horizon only
+   python run.py your_predictions.parquet --competition annual --horizon all    # Evaluate all horizons + overall
    ```
-   On success you'll see the format-validation report and a "ready to submit" message, with no
-   metrics table.
+   Available `--horizon` options: `30`, `60`, `90`, `120`, or `all` (defaults to `60`).
 
-4. **Submit**: Once validation passes, submit your predictions at:
+4. **Submit** (the live leaderboard remains open for new submissions): submit your predictions at:
 https://metabonetglucose-leaderboard.hf.space/
 
 
 ## Files
 
-- `run.py` - Validation and evaluation script (`--competition live` scores; `--competition annual` validates format only)
+- `run.py` - Validation and evaluation script (scores locally for both `--competition live` and `--competition annual`)
 - `metrics.py` - Metric calculation functions (RMSE, MARD, DTS Error Grid)
 - `data/live_leaderboard/template.parquet` - Live-leaderboard submission template (required format)
 - `data/live_leaderboard/targets.parquet` - Live-leaderboard ground truth used for local scoring
-- `data/annual_competition/template.parquet` - Annual-competition submission template (targets are secret; format validation only)
+- `data/annual_competition/template.parquet` - Annual-competition submission template (required format)
+- `data/annual_competition/targets.parquet` - 2026 annual-competition ground truth used for local scoring (carries `included_in_eval`)
 
 
