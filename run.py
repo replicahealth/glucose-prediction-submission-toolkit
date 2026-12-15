@@ -6,12 +6,12 @@ from pathlib import Path
 from metrics import calculate_dts_error_grid, calculate_rmse, calculate_mard
 
 
-# Each competition format has its own data folder. The live leaderboard ships the
-# held-out targets so submissions can be scored locally; the annual competition keeps
-# its targets secret, so we can only validate a submission's format against the template.
+# Each competition format has its own data folder, and both ship their held-out targets so
+# submissions can be scored locally. The 2026 annual competition is over, so its targets are
+# no longer secret and are now included in the repo for local evaluation.
 COMPETITIONS = {
     "live":   {"dir": Path("data/live_leaderboard"),   "scored": True},
-    "annual": {"dir": Path("data/annual_competition"), "scored": False},
+    "annual": {"dir": Path("data/annual_competition"), "scored": True},
 }
 
 SUBMIT_URL = "https://metabonetglucose-leaderboard.hf.space/"
@@ -187,14 +187,14 @@ def calculate_metrics(predictions_df, targets_df, horizon='60'):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Validate (and, for the live leaderboard, score) MetaboNet glucose predictions.",
+        description="Validate and score MetaboNet glucose predictions.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Examples:\n"
             "  python run.py my_predictions.parquet --competition live                # live leaderboard, 60-min horizon\n"
             "  python run.py my_predictions.parquet --competition live --horizon 30    # live leaderboard, 30-min horizon\n"
             "  python run.py my_predictions.parquet --competition live --horizon all   # live leaderboard, all horizons\n"
-            "  python run.py my_predictions.parquet --competition annual              # annual competition, validate format only"
+            "  python run.py my_predictions.parquet --competition annual --horizon all # 2026 annual competition, all horizons"
         ),
     )
     parser.add_argument("predictions_file", type=Path,
@@ -219,7 +219,7 @@ def main():
         print(f"❌ Error: File must be in parquet format")
         sys.exit(1)
 
-    # The annual competition keeps its targets secret, so there is nothing to score against.
+    # A competition without shipped targets has nothing to score against locally.
     if not scored and args.horizon != "60":
         print(f"ℹ️  The '{args.competition}' competition validates format only — ignoring horizon '{horizon}'.")
 
@@ -266,15 +266,27 @@ def main():
                            if c in predictions_df.columns and not predictions_df[c].isna().any()]
     print(f"   Populated horizons: {', '.join(populated_pred_cols)}")
 
-    # The annual competition can only validate format — targets are secret, so we stop here.
+    # A competition without shipped targets can only validate format, so we stop here.
     if not scored:
         print("\n" + "="*60)
         print("\n✅ Format is valid! You are ready to submit!")
-        print("   (Annual competition: scoring runs server-side against secret targets.)")
+        print("   (Scoring runs server-side against targets that are not shipped with the repo.)")
         print("🚀 Submit your predictions at:")
         print(f"   {SUBMIT_URL}")
         print("\n" + "="*60)
         return
+
+    # Some targets flag rows that are excluded from official scoring (included_in_eval).
+    # Drop them from both predictions and targets — both are row-aligned with the template —
+    # so local metrics match the server-side leaderboard exactly.
+    if "included_in_eval" in targets_df.columns:
+        keep = targets_df["included_in_eval"].astype(bool).to_numpy()
+        n_excluded = int((~keep).sum())
+        if n_excluded:
+            print(f"🚩 Excluding {n_excluded:,} of {len(keep):,} rows flagged included_in_eval=False "
+                  f"(these are not scored on the official leaderboard)")
+        predictions_df = predictions_df.loc[keep].reset_index(drop=True)
+        targets_df = targets_df.loc[keep].reset_index(drop=True)
 
     print(f"\n📊 Calculating metrics for horizon: {horizon}...")
     try:
